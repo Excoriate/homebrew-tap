@@ -1,0 +1,107 @@
+name: Lockjaw formula
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+  pull_request:
+    paths:
+      - Formula/lockjaw.rb
+      - .github/workflows/lockjaw.yml
+      - .github/lockjaw/**
+  push:
+    branches: [main]
+    paths:
+      - Formula/lockjaw.rb
+      - .github/workflows/lockjaw.yml
+      - .github/lockjaw/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lockjaw-tap-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.sync.outputs.tag }}
+      formula: ${{ steps.sync.outputs.formula }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s .github/lockjaw
+      - id: sync
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/lockjaw/update.py
+
+  install:
+    needs: verify
+    if: needs.verify.outputs.tag != '' || needs.verify.outputs.formula != '' || github.event_name != 'schedule'
+    strategy:
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install and test the proposed formula in a local tap
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+          FORMULA: ${{ needs.verify.outputs.formula }}
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          set -euo pipefail
+          if [[ -x /home/linuxbrew/.linuxbrew/bin/brew ]]; then
+            eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          fi
+          if [[ -n "$TAG" || -n "$FORMULA" ]]; then
+            test -n "$TAG"
+            test -n "$FORMULA"
+            python3 -c 'import base64,os,pathlib; pathlib.Path("Formula/lockjaw.rb").write_bytes(base64.b64decode(os.environ["FORMULA"],validate=True))'
+            test -s Formula/lockjaw.rb
+          fi
+          tap=$(brew --repository excoriate/lockjaw-preview)
+          mkdir -p "$(dirname "$tap")"
+          ln -s "$PWD" "$tap"
+          if brew help trust >/dev/null 2>&1; then
+            brew trust --formula excoriate/lockjaw-preview/lockjaw
+          fi
+          brew install excoriate/lockjaw-preview/lockjaw
+          brew test excoriate/lockjaw-preview/lockjaw
+
+  publish:
+    needs: [verify, install]
+    if: github.repository == 'Excoriate/homebrew-tap' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.verify.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - name: Update only the tested formula if main has not moved
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          FORMULA: ${{ needs.verify.outputs.formula }}
+        run: |
+          set -euo pipefail
+          test -n "$FORMULA"
+          printf '%s' "$FORMULA" | base64 --decode > "$RUNNER_TEMP/candidate.rb"
+          test -s "$RUNNER_TEMP/candidate.rb"
+          grep -Fx "  version \"${TAG#v}\"" "$RUNNER_TEMP/candidate.rb"
+          api="repos/$GITHUB_REPOSITORY"
+          [[ "$(gh api "$api/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
+          file="$api/contents/Formula/lockjaw.rb"
+          sha=$(gh api "$file?ref=$GITHUB_SHA" --jq .sha)
+          gh api --method PUT "$file" -f sha="$sha" -f branch=main -f content="$FORMULA" \
+            -f message="chore(brew): release lockjaw $TAG" --jq '.commit.html_url'
