@@ -1,9 +1,9 @@
 class Lockjaw < Formula
   desc "Audit Terraform version pins, provider locks and CI workflows"
   homepage "https://github.com/Excoriate/lockjaw"
-  url "https://github.com/Excoriate/lockjaw/archive/d5707e77acb31a573d94208a12ee49d7ad66e42f.tar.gz"
-  version "0.0.0-20261213155921-d5707e77acb3"
-  sha256 "b8dd92098c909d4e19e549d78a1f2ce3529517d28bc880e2cfedd46a8306fc42"
+  url "https://github.com/Excoriate/lockjaw/archive/2563f1db7c7015106e121215d483b546935fecc4.tar.gz"
+  version "0.0.0-20261213165450-2563f1db7c70"
+  sha256 "438f5d3fbea8f8e2ad6b9f7bdf334a048a7ba3f9b7b9d91592e189df28677e19"
   license "MIT"
 
   depends_on "go" => :build
@@ -15,6 +15,9 @@ class Lockjaw < Formula
 
   test do
     assert_match version.to_s, shell_output("#{bin}/lockjaw version")
+    skills = JSON.parse(shell_output("#{bin}/lockjaw skills list --format json"))
+    assert_includes skills, "lockjaw-audit"
+    assert_includes skills, "lockjaw-triage"
     (testpath/".terraform-version").write "latest\n"
     report = JSON.parse(shell_output("#{bin}/lockjaw scan . --no-cache -f json", 1))
     assert report.fetch("summary").fetch("coverage_complete")
