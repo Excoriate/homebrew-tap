@@ -1,9 +1,9 @@
 class Lockjaw < Formula
   desc "Audit Terraform version pins, provider locks and CI workflows"
   homepage "https://github.com/Excoriate/lockjaw"
-  url "https://github.com/Excoriate/lockjaw/archive/6ede073e5965ab286dd45c9518ba01aa6bbc51ee.tar.gz"
-  version "0.0.0-20261213181715-6ede073e5965"
-  sha256 "8263ea730230bb4650cf6827c2bcfdaada81ad86ce0e89e8a274d60cde5bec42"
+  url "https://github.com/Excoriate/lockjaw/archive/178f4780eb5f21a4b1b968328f73e163873f9924.tar.gz"
+  version "0.0.0-20261213191138-178f4780eb5f"
+  sha256 "d06530623b0dc24c13447505c327a8a6b6482ca14e90517ee3eaa4ff728d91c7"
   license "MIT"
 
   depends_on "go" => :build
@@ -12,8 +12,8 @@ class Lockjaw < Formula
     ldflags = %W[
       -s -w
       -X github.com/Excoriate/lockjaw/internal/cli.Version=v#{version}
-      -X github.com/Excoriate/lockjaw/internal/cli.Commit=6ede073e5965ab286dd45c9518ba01aa6bbc51ee
-      -X github.com/Excoriate/lockjaw/internal/cli.Date=2026-12-13T18:17:15Z
+      -X github.com/Excoriate/lockjaw/internal/cli.Commit=178f4780eb5f21a4b1b968328f73e163873f9924
+      -X github.com/Excoriate/lockjaw/internal/cli.Date=2026-12-13T19:11:38Z
     ]
     system "go", "build", *std_go_args(ldflags:), "-mod=readonly", "./cmd/lockjaw"
   end
