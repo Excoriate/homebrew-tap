@@ -22,14 +22,26 @@ class TestPromotion(unittest.TestCase):
     def test_consumer_job_must_actually_run_on_tagged_source(self):
         sha = "a" * 40
         run = {"head_sha": sha, "head_branch": "main", "event": "workflow_run", "id": 7}
-        job = {"name": "Verify published Go module and CLI v0.1.0", "conclusion": "success"}
-        def response(status="identical", build=run, check=job):
-            return [{"sha": sha}, {"status": status}, {"workflow_runs": [build]}, {"jobs": [check]}]
+        step = {"name": f"Test v0.1.0 at {sha}", "conclusion": "success"}
+        job = {"name": "Verify published Go module and CLI v0.1.0", "conclusion": "success", "steps": [step]}
+        ci = {"id": 5, "head_sha": sha, "conclusion": "success"}
+        gate = {"name": "CI required", "conclusion": "success"}
 
-        with patch("promote.api", side_effect=response()):
-            self.assertEqual(promote.verified_source("v0.1.0"), sha)
-        for result in [response(status="diverged"), response(build=run | {"head_sha": "b" * 40}),
-                       response(check=job | {"conclusion": "skipped"}), response(check=job | {"name": "other"})]:
+        def response(status="identical", build=run, check=job, push=ci, required=gate):
+            return [{"sha": sha}, {"status": status}, {"workflow_runs": [push]}, {"jobs": [required]},
+                    {"workflow_runs": [build]}, {"jobs": [check]}]
+
+        retry = run | {"event": "workflow_dispatch", "head_sha": "b" * 40}
+        for build in [run, retry]:
+            with patch("promote.api", side_effect=response(build=build)):
+                self.assertEqual(promote.verified_source("v0.1.0"), sha)
+        for result in [
+            response(status="diverged"), response(push=ci | {"head_sha": "b" * 40}),
+            response(required=gate | {"conclusion": "failure"}),
+            response(build=retry, check=job | {"steps": [step | {"name": "Test v0.1.0 at " + "b" * 40}]}),
+            response(check=job | {"steps": [step | {"conclusion": "skipped"}]}),
+            response(check=job | {"conclusion": "skipped"}), response(check=job | {"name": "other"}),
+        ]:
             with patch("promote.api", side_effect=result), self.assertRaises(ValueError):
                 promote.verified_source("v0.1.0")
 

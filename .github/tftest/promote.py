@@ -34,14 +34,23 @@ def verified_source(tag):
         raise ValueError("Invalid source revision")
     if api(f"compare/{sha}...main")["status"] not in ("identical", "ahead"):
         raise ValueError("Tag is not on main")
-    runs = api(f"actions/workflows/release.yaml/runs?head_sha={sha}&status=success")["workflow_runs"]
+    ci = api(f"actions/workflows/ci.yml/runs?event=push&branch=main&head_sha={sha}&per_page=1")["workflow_runs"]
+    if not ci or ci[0]["head_sha"] != sha or ci[0]["conclusion"] != "success":
+        raise ValueError("Missing successful push CI for the tagged commit")
+    jobs = api(f"actions/runs/{ci[0]['id']}/jobs")["jobs"]
+    if not any(j["name"] == "CI required" and j["conclusion"] == "success" for j in jobs):
+        raise ValueError("Missing CI required")
+    # A retry dispatched on main can test an older tag. Use the resolved step, not the runner's HEAD.
+    runs = api("actions/workflows/release.yaml/runs?branch=main&status=success&per_page=100")["workflow_runs"]
     for run in runs:
-        if run["head_sha"] != sha or run["head_branch"] != "main" or run["event"] not in ("workflow_run", "workflow_dispatch"):
+        if run["head_branch"] != "main" or run["event"] not in ("workflow_run", "workflow_dispatch"):
             continue
         jobs = api(f"actions/runs/{run['id']}/jobs")["jobs"]
-        if any(job["name"] == f"Verify published Go module and CLI {tag}"
-               and job["conclusion"] == "success" for job in jobs):
-            return sha
+        for job in jobs:
+            if job["name"] != f"Verify published Go module and CLI {tag}" or job["conclusion"] != "success":
+                continue
+            if any(s["name"] == f"Test {tag} at {sha}" and s["conclusion"] == "success" for s in job["steps"]):
+                return sha
     raise ValueError("No successful TFTest release consumer check for this commit")
 
 
