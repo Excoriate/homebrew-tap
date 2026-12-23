@@ -1,9 +1,9 @@
 class Tftest < Formula
   desc "Test Terraform input contracts offline and run explicit plan tests"
   homepage "https://github.com/Excoriate/tftest"
-  url "https://github.com/Excoriate/tftest/archive/9d19d38f9dc095770ca7960cbaef9f22ee0254ef.tar.gz"
-  version "0.1.0"
-  sha256 "2a31b4cd46535b7b5875939792fd7b2cc7bbb51cd863b62f9f5a4702ea5aeb15"
+  url "https://github.com/Excoriate/tftest/archive/c61ffd2f4965d29aaaffbed96c9004177ff32df9.tar.gz"
+  version "0.1.1"
+  sha256 "a8932ab505ab1a72f8c80f4262acae7bb27b07011eb9eab8b7adaacfc909b2d0"
   license "Apache-2.0"
 
   depends_on "go" => :build
