@@ -6,7 +6,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: Excoriate/tftest@v0.1.0
+      - uses: Excoriate/tftest@v0.1.1
         with:
           command: install
       - name: Check a pattern without installing Terraform
@@ -22,7 +22,16 @@ jobs:
           }
           HCL
       - name: Check that the release and the installed CLI agree
-        run: test "$(tftest version)" = "tftest v0.1.0"
+        run: test "$(tftest version)" = "tftest v0.1.1"
+      - name: Install the bundled skill outside the action checkout
+        run: |
+          test ! -e .agents
+          tftest skills install --dry-run
+          test ! -e .agents
+          tftest skills install
+          test -s .agents/skills/tftest/SKILL.md
+          test -s .agents/skills/tftest/references/reports.md
+          tftest skills install | grep -F 'Already installed'
       - name: Set up a deliberately wrong expectation
         run: |
           mkdir contract
@@ -40,7 +49,7 @@ jobs:
             name:
               accept: [abc, ab]
           YAML
-      - uses: Excoriate/tftest@v0.1.0
+      - uses: Excoriate/tftest@v0.1.1
         id: wrong
         continue-on-error: true
         with:
