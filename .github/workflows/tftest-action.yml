@@ -1,0 +1,56 @@
+name: Check Terraform inputs
+on: workflow_dispatch
+permissions: {}
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: Excoriate/tftest@v0.1.0
+        with:
+          command: install
+      - name: Check a pattern without installing Terraform
+        run: |
+          tftest version
+          tftest lint - <<'HCL'
+          variable "name" {
+            type = string
+            validation {
+              condition     = can(regex("^[a-z]+$", var.name))
+              error_message = "Use lowercase letters."
+            }
+          }
+          HCL
+      - name: Check that the release and the installed CLI agree
+        run: test "$(tftest version)" = "tftest v0.1.0"
+      - name: Set up a deliberately wrong expectation
+        run: |
+          mkdir contract
+          cat > contract/variables.tf <<'HCL'
+          variable "name" {
+            type = string
+            validation {
+              condition     = length(var.name) >= 3
+              error_message = "Use at least three characters."
+            }
+          }
+          HCL
+          cat > contract/tftest.yaml <<'YAML'
+          variables:
+            name:
+              accept: [abc, ab]
+          YAML
+      - uses: Excoriate/tftest@v0.1.0
+        id: wrong
+        continue-on-error: true
+        with:
+          path: contract
+          format: json
+      - name: Require a failed gate with its report intact
+        env:
+          OUTCOME: ${{ steps.wrong.outcome }}
+          CODE: ${{ steps.wrong.outputs.exit-code }}
+          REPORT: ${{ steps.wrong.outputs.report }}
+        run: |
+          test "$OUTCOME:$CODE" = failure:1
+          jq -e '.counts.pass == 1 and .counts.fail == 1 and .results[1].code == "mismatch"' "$REPORT"
